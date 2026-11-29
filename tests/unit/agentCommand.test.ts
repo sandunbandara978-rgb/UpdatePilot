@@ -31,9 +31,9 @@ describe('agentCommand helpers', () => {
     const cloudCmd = buildPowerShellPairingCommand('https://web-sandun2.vercel.app/', 'UP-123456');
     expect(cloudCmd).toContain('https://web-sandun2.vercel.app/api/v1/agent/install');
     expect(cloudCmd).not.toContain('raw.githubusercontent.com');
-    expect(cloudCmd).toContain('Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force');
     expect(cloudCmd).toContain('SecurityProtocolType]::Tls12');
     expect(cloudCmd).toContain('Invoke-WebRequest -UseBasicParsing');
+    expect(cloudCmd).toContain('powershell -NoProfile -ExecutionPolicy Bypass -File');
     expect(cloudCmd).toContain('-Pair UP-123456 -Server "https://web-sandun2.vercel.app" -Scan -Service');
 
     const lanCmd = buildPowerShellPairingCommand('http://192.168.1.50:3000', 'UP-999888');

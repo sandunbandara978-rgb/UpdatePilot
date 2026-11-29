@@ -34,7 +34,7 @@ async function probeLocalAgentIdentity(): Promise<LocalAgentIdentity | null> {
   if (typeof window === 'undefined') return null;
   try {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 500);
+    const timer = window.setTimeout(() => controller.abort(), 900);
     const res = await fetch('http://127.0.0.1:47832/identity', {
       method: 'GET',
       mode: 'cors',
@@ -134,7 +134,9 @@ export function DeviceProvider({ children }: { children: React.ReactNode }) {
       const data = await devRes.json();
       if (data.success) {
         const rawDevices = (data.data.devices || []) as DeviceEntity[];
-        const cleanDevices = rawDevices.filter((d) => d.deviceName !== 'Pending Pairing...');
+        const cleanDevices = rawDevices.filter(
+          (d) => d.deviceName !== 'Pending Pairing...' && d.status !== 'REVOKED'
+        );
         setDevices(cleanDevices);
 
         let resolvedBoundId: string | null = null;
@@ -194,7 +196,8 @@ export function DeviceProvider({ children }: { children: React.ReactNode }) {
 
         setThisComputerDeviceId(resolvedBoundId);
 
-        // 4. Determine selectedDeviceId cleanly: preserve explicit in-tab selection, otherwise lock onto this PC
+        // 4. Determine selectedDeviceId cleanly: preserve explicit in-tab selection,
+        //    then this-PC binding, then automatically surface paired fleet devices.
         let sessionPick: string | null = null;
         if (typeof window !== 'undefined') {
           try {
@@ -204,15 +207,22 @@ export function DeviceProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        if (sessionPick && (sessionPick === 'ALL' || cleanDevices.some((d) => d.id === sessionPick))) {
+        if (
+          sessionPick &&
+          ((sessionPick === 'ALL' && cleanDevices.length > 0) ||
+            cleanDevices.some((d) => d.id === sessionPick))
+        ) {
           setSelectedDeviceIdState(sessionPick);
           setHasExplicitSelection(true);
         } else if (resolvedBoundId) {
           setSelectedDeviceIdState(resolvedBoundId);
           setHasExplicitSelection(true);
+        } else if (cleanDevices.length === 1) {
+          setSelectedDeviceIdState(cleanDevices[0].id);
+          setHasExplicitSelection(true);
         } else {
           setSelectedDeviceIdState('ALL');
-          setHasExplicitSelection(false);
+          setHasExplicitSelection(cleanDevices.length > 0);
         }
       }
     } catch (err) {
@@ -230,7 +240,7 @@ export function DeviceProvider({ children }: { children: React.ReactNode }) {
     selectedDeviceId === 'ALL' ? null : devices.find((d) => d.id === selectedDeviceId) || null;
 
   const needsThisComputerPairing =
-    !isLoading && !supportsLocalWinGet && !thisComputerDeviceId && !hasExplicitSelection;
+    !isLoading && !supportsLocalWinGet && devices.length === 0;
 
   return (
     <DeviceContext.Provider

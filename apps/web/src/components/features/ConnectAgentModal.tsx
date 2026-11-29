@@ -21,6 +21,7 @@ import {
   Sparkles,
   RefreshCw,
   Server,
+  AlertCircle,
 } from 'lucide-react';
 
 interface ConnectAgentModalProps {
@@ -30,11 +31,13 @@ interface ConnectAgentModalProps {
 }
 
 export function ConnectAgentModal({ isOpen, onClose, onPairedSuccess }: ConnectAgentModalProps) {
-  const { bindThisComputer } = useDeviceContext();
+  const { bindThisComputer, thisComputerDeviceId, setSelectedDeviceId, refreshDevices } =
+    useDeviceContext();
   const [activeTab, setActiveTab] = useState<'network' | 'direct'>('direct');
   const [pairingCode, setPairingCode] = useState<string | null>(null);
+  const [codeError, setCodeError] = useState<string | null>(null);
   const [serverUrl, setServerUrl] = useState('http://localhost:3000');
-  const [lanIps] = useState<string[]>([]);
+  const [lanIps, setLanIps] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -60,19 +63,26 @@ export function ConnectAgentModal({ isOpen, onClose, onPairedSuccess }: ConnectA
         pollIntervalRef.current = null;
       }
       setPairingCode(null);
+      setCodeError(null);
       setIsSuccess(false);
       setSuccessMessage('');
       return;
     }
 
+    if (typeof window !== 'undefined') {
+      const origin = window.location.origin;
+      setServerUrl((prev) => (prev === 'http://localhost:3000' ? origin : prev));
+    }
+
     let cancelled = false;
-    fetch('/api/v1/health')
+    fetch('/api/v1/health', { cache: 'no-store' })
       .then((r) => r.json())
       .then((h) => {
         if (cancelled) return;
         const canLocal = !(h.success && h.data?.supportsLocalWinGet === false);
         setSupportsLocalWinGet(canLocal);
-        setIsCloudHosted(Boolean(h.success && h.data?.isCloudHosted));
+        const cloudMode = Boolean(h.success && h.data?.isCloudHosted);
+        setIsCloudHosted(cloudMode);
         setInstallerAvailable(Boolean(h.success && h.data?.installerAvailable));
         if (h.success && h.data?.storageMode) {
           setStorageMode(h.data.storageMode);
@@ -82,7 +92,11 @@ export function ConnectAgentModal({ isOpen, onClose, onPairedSuccess }: ConnectA
           generateCode();
         }
       })
-      .catch(() => { });
+      .catch(() => {
+        if (!cancelled) {
+          setCodeError('Unable to reach server health check. Please refresh and try again.');
+        }
+      });
     return () => {
       cancelled = true;
       if (pollIntervalRef.current) {
@@ -99,16 +113,31 @@ export function ConnectAgentModal({ isOpen, onClose, onPairedSuccess }: ConnectA
       pollIntervalRef.current = null;
     }
     setIsLoading(true);
+    setCodeError(null);
     setIsSuccess(false);
     try {
-      const res = await fetch('/api/v1/devices/generate-code', { method: 'POST' });
+      const res = await fetch('/api/v1/devices/generate-code', {
+        method: 'POST',
+        cache: 'no-store',
+      });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success && data.data?.pairingCode) {
         setPairingCode(data.data.pairingCode);
+        if (Array.isArray(data.data.lanIps) && data.data.lanIps.length > 0) {
+          setLanIps(data.data.lanIps.filter((ip: string) => !ip.startsWith('169.254.')));
+        }
         pollForPairing(data.data.deviceId);
+      } else {
+        setCodeError(
+          data.error?.message ||
+          (res.status === 401
+            ? 'Session expired. Please sign out and sign back in to generate a pairing code.'
+            : `Could not generate pairing code (HTTP ${res.status}).`)
+        );
       }
     } catch (err) {
       console.error('Failed to generate code:', err);
+      setCodeError('Network error while generating pairing code. Please retry.');
     } finally {
       setIsLoading(false);
     }
@@ -124,7 +153,7 @@ export function ConnectAgentModal({ isOpen, onClose, onPairedSuccess }: ConnectA
 
     pollIntervalRef.current = setInterval(async () => {
       attempts++;
-      if (attempts > 120) {
+      if (attempts > 240) {
         if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
         pollIntervalRef.current = null;
         return;
@@ -132,6 +161,12 @@ export function ConnectAgentModal({ isOpen, onClose, onPairedSuccess }: ConnectA
 
       try {
         const res = await fetch('/api/v1/devices', { cache: 'no-store' });
+        if (res.status === 401) {
+          if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+          pollIntervalRef.current = null;
+          setCodeError('Your login session expired. Please refresh and sign in again.');
+          return;
+        }
         const data = await res.json();
         if (data.success && Array.isArray(data.data?.devices)) {
           // Strictly wait for the SPECIFIC pendingDeviceId created for this pairing attempt!
@@ -163,7 +198,12 @@ export function ConnectAgentModal({ isOpen, onClose, onPairedSuccess }: ConnectA
             if (appsCount > 0 || waitedMs >= 12000) {
               if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
               pollIntervalRef.current = null;
-              bindThisComputer(matched.id);
+              if (!thisComputerDeviceId) {
+                bindThisComputer(matched.id);
+              } else {
+                setSelectedDeviceId(matched.id);
+              }
+              await refreshDevices();
               setIsSuccess(true);
               setSuccessMessage(
                 appsCount > 0
@@ -326,7 +366,13 @@ export function ConnectAgentModal({ isOpen, onClose, onPairedSuccess }: ConnectA
             </div>
 
             {!pairingCode && (
-              <div className="text-center py-6">
+              <div className="text-center py-6 space-y-3">
+                {codeError && (
+                  <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/25 text-xs text-red-600 dark:text-red-400 flex items-center justify-center gap-2 text-left">
+                    <AlertCircle className="h-4 w-4 shrink-0" />
+                    <span>{codeError}</span>
+                  </div>
+                )}
                 <Button
                   variant="primary"
                   onClick={generateCode}
@@ -334,7 +380,19 @@ export function ConnectAgentModal({ isOpen, onClose, onPairedSuccess }: ConnectA
                   className="gap-2"
                 >
                   <RefreshCw className="h-4 w-4" />
-                  <span>Generate Pairing Code</span>
+                  <span>{codeError ? 'Retry Pairing Code' : 'Generate Pairing Code'}</span>
+                </Button>
+              </div>
+            )}
+
+            {pairingCode && codeError && (
+              <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/25 text-xs text-red-600 dark:text-red-400 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>{codeError}</span>
+                </div>
+                <Button variant="outline" size="sm" onClick={generateCode} className="text-xs shrink-0">
+                  Retry
                 </Button>
               </div>
             )}

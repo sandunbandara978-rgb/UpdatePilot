@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { memoryStore, MemoryDeviceRepository, MemoryApplicationRepository } from '../../apps/web/src/server/repositories/memoryStore';
 import { jobService } from '../../apps/web/src/server/services/jobService';
 import { deviceService } from '../../apps/web/src/server/services/deviceService';
+import { applicationService } from '../../apps/web/src/server/services/applicationService';
 
 describe('Fleet Multi-Computer & Persistence Integrity', () => {
   const deviceRepo = new MemoryDeviceRepository();
@@ -94,5 +95,47 @@ describe('Fleet Multi-Computer & Persistence Integrity', () => {
     await deviceRepo.setPairingCode(generated.deviceId, generated.pairingCode, new Date(Date.now() - 1000));
     const afterExpiry = await deviceService.listDevices(uid);
     expect(afterExpiry.some((d) => d.id === generated.deviceId)).toBe(false);
+  });
+
+  it('sanitizes unsafe/truncated WinGet packageId values during scan submit instead of rejecting the scan', async () => {
+    const uid = `usr_scan_sanitize_${Date.now()}`;
+    const { pairingCode } = await deviceService.generatePairingCode(uid);
+    const { deviceId, token } = await deviceService.pairDevice({
+      pairingCode,
+      deviceName: 'ANOTHER-PC',
+      osVersion: 'Windows 11',
+      agentVersion: '1.0.0-pwsh',
+    });
+
+    const scanRes = await applicationService.submitScanResults(token, 'initial_scan_1', [
+      {
+        name: '7-Zip',
+        packageId: '7zip.7zip',
+        installedVersion: '23.01',
+        availableVersion: '24.09',
+        source: 'winget',
+      },
+      {
+        name: 'Steam Game',
+        packageId: 'Steam App 730',
+        installedVersion: '1.0',
+        source: 'winget',
+      },
+    ]);
+
+    expect(scanRes.appsSaved).toBe(2);
+    expect(scanRes.updatesCount).toBe(1);
+
+    const saved = await applicationService.listApplications({
+      userId: uid,
+      deviceId,
+      page: 1,
+      limit: 20,
+      sortBy: 'name',
+      sortOrder: 'asc',
+    });
+    const steamApp = saved.items.find((a) => a.name === 'Steam Game');
+    expect(steamApp?.status).toBe('UNSUPPORTED');
+    expect(steamApp?.packageId ?? null).toBeNull();
   });
 });

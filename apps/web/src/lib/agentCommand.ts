@@ -41,6 +41,6 @@ export function buildPowerShellPairingCommand(
   const baseUrl = normalizeServerUrl(serverUrl) || 'http://localhost:3000';
   const code = pairingCode?.trim() || 'UP-XXXXXX';
   const installUrl = buildAgentInstallUrl(baseUrl);
-  return `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force; [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing -Uri "${installUrl}" -OutFile "$env:TEMP\\UpdatePilot.ps1"; & "$env:TEMP\\UpdatePilot.ps1" -Pair ${code} -Server "${baseUrl}" -Scan -Service`;
+  return `[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing -Uri "${installUrl}" -OutFile "$env:TEMP\\UpdatePilot.ps1"; Unblock-File -Path "$env:TEMP\\UpdatePilot.ps1" -ErrorAction SilentlyContinue; powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\\UpdatePilot.ps1" -Pair ${code} -Server "${baseUrl}" -Scan -Service`;
 }
 

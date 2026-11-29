@@ -97,4 +97,13 @@ describe('Shared Zod Schemas Validation', () => {
       })
     ).toThrow();
   });
+
+  it('accepts discovered apps with non-WinGet packageId strings so scan upload never drops all apps', () => {
+    const parsed = DiscoveredAppSchema.parse({
+      name: 'Steam Game',
+      packageId: 'Steam App 730',
+      installedVersion: '1.0',
+    });
+    expect(parsed.packageId).toBe('Steam App 730');
+  });
 });

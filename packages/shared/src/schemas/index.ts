@@ -23,7 +23,7 @@ export const AgentHeartbeatSchema = z.object({
 
 export const DiscoveredAppSchema = z.object({
   name: z.string().min(1).max(255),
-  packageId: z.string().regex(SAFE_PACKAGE_ID_REGEX).nullable().optional(),
+  packageId: z.string().max(255).nullable().optional(),
   publisher: z.string().max(255).nullable().optional(),
   installedVersion: z.string().max(100),
   availableVersion: z.string().max(100).nullable().optional(),

@@ -3,6 +3,7 @@ import { getOrFetchReleaseMetadata } from './wingetMetadata';
 import { deviceService } from './deviceService';
 import {
   compareVersions,
+  SAFE_PACKAGE_ID_REGEX,
   ApplicationEntity,
   ApplicationStatus,
   ReleaseMetadataEntity,
@@ -102,9 +103,12 @@ export class ApplicationService {
 
     let updatesCount = 0;
     const processedApps = discoveredApps.map((raw) => {
+      const trimmedPkgId = raw.packageId?.trim() || null;
+      const validPackageId =
+        trimmedPkgId && SAFE_PACKAGE_ID_REGEX.test(trimmedPkgId) ? trimmedPkgId : null;
       let status: ApplicationStatus = 'UP_TO_DATE';
 
-      if (!raw.packageId) {
+      if (!validPackageId) {
         status = raw.source === 'local_registry' ? 'UNMATCHED' : 'UNSUPPORTED';
       } else if (raw.availableVersion) {
         const cmp = compareVersions(raw.installedVersion, raw.availableVersion);
@@ -124,11 +128,11 @@ export class ApplicationService {
 
       return {
         name: raw.name,
-        packageId: raw.packageId || null,
+        packageId: validPackageId,
         publisher: raw.publisher || null,
         installedVersion: raw.installedVersion,
         availableVersion: raw.availableVersion || null,
-        source: raw.source || (raw.packageId ? 'winget' : null),
+        source: raw.source || (validPackageId ? 'winget' : null),
         status,
       };
     });

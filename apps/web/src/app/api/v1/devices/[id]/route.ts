@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { jsonSuccess, jsonError } from '@/server/apiResponse';
 import { deviceService } from '@/server/services/deviceService';
-import { SecurityAuth } from '@/server/security/auth';
+import { resolveAuthenticatedUser } from '@/server/security/resolveUser';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,7 +10,8 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
-    const user = SecurityAuth.getAuthenticatedUser(req);
+    const resolved = await resolveAuthenticatedUser(req);
+    const user = resolved?.user ?? null;
     if (!user) {
       return jsonError('Authentication required to revoke device.', 'UNAUTHORIZED', 401);
     }

@@ -26,6 +26,8 @@ import {
 } from './types';
 import { SecurityAuth } from '../security/auth';
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 // 1. Supabase Profiles / Users
 export class SupabaseUserRepository implements IUserRepository {
   async findById(id: string): Promise<UserEntity | null> {
@@ -211,6 +213,9 @@ export class SupabaseDeviceRepository implements IDeviceRepository {
   }
 
   async listByUserId(userId: string): Promise<DeviceEntity[]> {
+    if (!UUID_REGEX.test(userId)) {
+      return [];
+    }
     const supabase = getSupabaseAdmin();
     const { data, error } = await supabase
       .from('devices')
@@ -237,6 +242,11 @@ export class SupabaseDeviceRepository implements IDeviceRepository {
   }
 
   async create(data: Omit<DeviceEntity, 'id' | 'createdAt'>): Promise<DeviceEntity> {
+    if (!UUID_REGEX.test(data.userId)) {
+      throw new Error(
+        `Invalid user ID format ("${data.userId}") for Supabase UUID column. Refresh the page or sign in again.`
+      );
+    }
     const supabase = getSupabaseAdmin();
     const { data: d, error } = await supabase
       .from('devices')

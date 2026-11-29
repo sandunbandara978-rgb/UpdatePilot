@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { jsonSuccess, jsonError } from '@/server/apiResponse';
 import { updateService } from '@/server/services/updateService';
-import { SecurityAuth } from '@/server/security/auth';
+import { resolveAuthenticatedUser } from '@/server/security/resolveUser';
 import { BatchUpdateExecuteSchema } from '@updatepilot/shared';
 import { z } from 'zod';
 
@@ -9,7 +9,8 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
   try {
-    const user = SecurityAuth.getAuthenticatedUser(req);
+    const resolved = await resolveAuthenticatedUser(req);
+    const user = resolved?.user ?? null;
     if (!user) {
       return jsonError('Authentication required to execute software updates.', 'UNAUTHORIZED', 401);
     }

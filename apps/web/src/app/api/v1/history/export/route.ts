@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { applicationRepo, jobRepo, auditRepo, deviceRepo } from '@/server/repositories';
-import { SecurityAuth } from '@/server/security/auth';
+import { resolveAuthenticatedUser } from '@/server/security/resolveUser';
 import { jsonError } from '@/server/apiResponse';
 
 export const dynamic = 'force-dynamic';
@@ -12,7 +12,8 @@ function csvCell(val: string | number | null | undefined): string {
 
 export async function GET(req: NextRequest) {
   try {
-    const user = SecurityAuth.getAuthenticatedUser(req);
+    const resolved = await resolveAuthenticatedUser(req);
+    const user = resolved?.user ?? null;
     if (!user) {
       return jsonError('Authentication required to export reports.', 'UNAUTHORIZED', 401);
     }
@@ -33,13 +34,13 @@ export async function GET(req: NextRequest) {
       const { items } =
         ownedDeviceIds.length > 0
           ? await applicationRepo.list({
-              deviceId,
-              deviceIds: deviceId ? undefined : ownedDeviceIds,
-              page: 1,
-              limit: 10000,
-              sortBy: 'name',
-              sortOrder: 'asc',
-            })
+            deviceId,
+            deviceIds: deviceId ? undefined : ownedDeviceIds,
+            page: 1,
+            limit: 10000,
+            sortBy: 'name',
+            sortOrder: 'asc',
+          })
           : { items: [] };
 
       const csvHeader = 'Name,Package ID,Publisher,Installed Version,Available Version,Source,Status,Last Scanned\r\n';

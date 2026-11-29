@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { NextRequest } from 'next/server';
 import { SecurityAuth } from '../../apps/web/src/server/security/auth';
+import { isUuid, resolveAuthenticatedUser } from '../../apps/web/src/server/security/resolveUser';
 
 describe('SecurityAuth Cryptographic Engine', () => {
   it('generates valid 6-digit formatted pairing codes', () => {
@@ -143,5 +145,24 @@ describe('SecurityAuth Cryptographic Engine', () => {
       if (origProjectId) process.env.VERCEL_PROJECT_ID = origProjectId;
       else delete process.env.VERCEL_PROJECT_ID;
     }
+  });
+
+  it('distinguishes RFC UUIDs from legacy string user IDs cleanly', async () => {
+    expect(isUuid('599a621c-a614-45d6-b606-5d53accb95b7')).toBe(true);
+    expect(isUuid('usr_default_admin')).toBe(false);
+    expect(isUuid('')).toBe(false);
+
+    const legacyToken = SecurityAuth.signSessionToken({
+      id: 'usr_default_admin',
+      email: 'admin@updatepilot.local',
+      name: 'Local Administrator',
+      role: 'ADMIN',
+    });
+    const req = new NextRequest('http://localhost/api/v1/auth/me', {
+      headers: { cookie: `updatepilot_session=${legacyToken}` },
+    });
+    const resolved = await resolveAuthenticatedUser(req);
+    expect(resolved?.user.id).toBe('usr_default_admin');
+    expect(resolved?.upgradedFromLegacyId).toBe(false);
   });
 });

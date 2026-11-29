@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { jsonSuccess, jsonError } from '@/server/apiResponse';
-import { SecurityAuth } from '@/server/security/auth';
+import { resolveAuthenticatedUser } from '@/server/security/resolveUser';
 import { settingsRepo } from '@/server/repositories';
 import { UserSettingsUpdateSchema } from '@updatepilot/shared';
 import { z } from 'zod';
@@ -9,7 +9,8 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   try {
-    const user = SecurityAuth.getAuthenticatedUser(req);
+    const resolved = await resolveAuthenticatedUser(req);
+    const user = resolved?.user ?? null;
     if (!user) {
       return jsonError('Authentication required.', 'UNAUTHORIZED', 401);
     }
@@ -24,7 +25,8 @@ export async function GET(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
-    const user = SecurityAuth.getAuthenticatedUser(req);
+    const resolved = await resolveAuthenticatedUser(req);
+    const user = resolved?.user ?? null;
     if (!user) {
       return jsonError('Authentication required.', 'UNAUTHORIZED', 401);
     }

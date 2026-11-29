@@ -139,8 +139,15 @@ export async function POST(req: NextRequest) {
           rateLimiter.reset(`login:${ip}`);
           return res;
         }
-      } catch (err) {
-        console.warn('Supabase auth sign-in error, trying database fallback:', err);
+
+        return jsonError(
+          authErr?.message || 'Invalid email/username or password.',
+          'INVALID_CREDENTIALS',
+          401
+        );
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Supabase authentication error.';
+        return jsonError(msg, 'SUPABASE_AUTH_ERROR', 500);
       }
     }
 

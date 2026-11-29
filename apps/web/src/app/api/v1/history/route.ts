@@ -2,13 +2,14 @@ import { NextRequest } from 'next/server';
 import { jsonSuccess, jsonError } from '@/server/apiResponse';
 import { jobService } from '@/server/services/jobService';
 import { auditRepo, deviceRepo } from '@/server/repositories';
-import { SecurityAuth } from '@/server/security/auth';
+import { resolveAuthenticatedUser } from '@/server/security/resolveUser';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   try {
-    const user = SecurityAuth.getAuthenticatedUser(req);
+    const resolved = await resolveAuthenticatedUser(req);
+    const user = resolved?.user ?? null;
     if (!user) {
       return jsonError('Authentication required.', 'UNAUTHORIZED', 401);
     }

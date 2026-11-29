@@ -74,6 +74,13 @@ export function getSupabaseEnv() {
   };
 }
 
+// Ensure Next.js 14 Data Cache never caches live Supabase database reads inside GET-only route handlers
+const noStoreFetch: typeof fetch = (input, init) =>
+  fetch(input, {
+    ...init,
+    cache: 'no-store',
+  });
+
 export function getSupabaseAdmin(): SupabaseClient {
   const { url, serviceRoleKey } = getSupabaseEnv();
 
@@ -88,6 +95,9 @@ export function getSupabaseAdmin(): SupabaseClient {
       auth: {
         autoRefreshToken: false,
         persistSession: false,
+      },
+      global: {
+        fetch: noStoreFetch,
       },
     });
   }
@@ -108,6 +118,9 @@ export function createSupabaseAuthClient(preferServiceRole = false): SupabaseCli
     auth: {
       autoRefreshToken: false,
       persistSession: false,
+    },
+    global: {
+      fetch: noStoreFetch,
     },
   });
 }

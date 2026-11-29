@@ -5,6 +5,12 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { useDeviceContext } from '@/components/layout/DeviceContext';
 import {
+  buildAgentExeDownloadUrl,
+  buildAgentInstallUrl,
+  buildAgentScriptDownloadUrl,
+  buildPowerShellPairingCommand,
+} from '@/lib/agentCommand';
+import {
   Copy,
   Check,
   ShieldCheck,
@@ -35,6 +41,8 @@ export function ConnectAgentModal({ isOpen, onClose, onPairedSuccess }: ConnectA
   const [successMessage, setSuccessMessage] = useState('');
   const [localScanLoading, setLocalScanLoading] = useState(false);
   const [supportsLocalWinGet, setSupportsLocalWinGet] = useState(true);
+  const [isCloudHosted, setIsCloudHosted] = useState(false);
+  const [installerAvailable, setInstallerAvailable] = useState(false);
   const [storageMode, setStorageMode] = useState<string>('disk');
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -64,6 +72,8 @@ export function ConnectAgentModal({ isOpen, onClose, onPairedSuccess }: ConnectA
         if (cancelled) return;
         const canLocal = !(h.success && h.data?.supportsLocalWinGet === false);
         setSupportsLocalWinGet(canLocal);
+        setIsCloudHosted(Boolean(h.success && h.data?.isCloudHosted));
+        setInstallerAvailable(Boolean(h.success && h.data?.installerAvailable));
         if (h.success && h.data?.storageMode) {
           setStorageMode(h.data.storageMode);
         }
@@ -127,11 +137,11 @@ export function ConnectAgentModal({ isOpen, onClose, onPairedSuccess }: ConnectA
           // Strictly wait for the SPECIFIC pendingDeviceId created for this pairing attempt!
           const matched = pendingDeviceId
             ? data.data.devices.find(
-                (d: { id: string; status: string; deviceName: string }) =>
-                  d.id === pendingDeviceId &&
-                  d.status === 'ONLINE' &&
-                  !d.deviceName.includes('Pending Pairing')
-              )
+              (d: { id: string; status: string; deviceName: string }) =>
+                d.id === pendingDeviceId &&
+                d.status === 'ONLINE' &&
+                !d.deviceName.includes('Pending Pairing')
+            )
             : null;
 
           if (matched) {
@@ -200,10 +210,10 @@ export function ConnectAgentModal({ isOpen, onClose, onPairedSuccess }: ConnectA
     setTimeout(() => setIsCopied(false), 2000);
   };
 
-  const rawFallbackScriptUrl = 'https://raw.githubusercontent.com/sandunbandara978-rgb/UpdatePilot/main/agent/UpdatePilot-Client.ps1';
-  const networkCommand = serverUrl.includes('localhost') || serverUrl.includes('127.0.0.1')
-    ? `Invoke-WebRequest -Uri "${serverUrl}/api/v1/agent/install" -OutFile "$env:TEMP\\UpdatePilot.ps1"; & "$env:TEMP\\UpdatePilot.ps1" -Pair ${pairingCode || 'UP-XXXXXX'} -Server "${serverUrl}" -Scan -Service`
-    : `Invoke-WebRequest -Uri "${rawFallbackScriptUrl}" -OutFile "$env:TEMP\\UpdatePilot.ps1"; & "$env:TEMP\\UpdatePilot.ps1" -Pair ${pairingCode || 'UP-XXXXXX'} -Server "${serverUrl}" -Scan -Service`;
+  const networkCommand = buildPowerShellPairingCommand(serverUrl, pairingCode);
+  const installScriptUrl = buildAgentInstallUrl(serverUrl);
+  const scriptDownloadUrl = buildAgentScriptDownloadUrl(serverUrl);
+  const exeDownloadUrl = buildAgentExeDownloadUrl(serverUrl);
 
   return (
     <Modal
@@ -220,8 +230,8 @@ export function ConnectAgentModal({ isOpen, onClose, onPairedSuccess }: ConnectA
               <button
                 onClick={() => setActiveTab('direct')}
                 className={`flex items-center gap-2 pb-3 px-3 border-b-2 transition-all ${activeTab === 'direct'
-                    ? 'border-brand-500 text-brand-600 dark:text-brand-400'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
+                  ? 'border-brand-500 text-brand-600 dark:text-brand-400'
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
                   }`}
               >
                 <Laptop className="h-4 w-4" />
@@ -234,8 +244,8 @@ export function ConnectAgentModal({ isOpen, onClose, onPairedSuccess }: ConnectA
                 if (!pairingCode) generateCode();
               }}
               className={`flex items-center gap-2 pb-3 px-3 border-b-2 transition-all ${activeTab === 'network'
-                  ? 'border-brand-500 text-brand-600 dark:text-brand-400'
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
+                ? 'border-brand-500 text-brand-600 dark:text-brand-400'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
                 }`}
             >
               <Network className="h-4 w-4" />
@@ -291,7 +301,9 @@ export function ConnectAgentModal({ isOpen, onClose, onPairedSuccess }: ConnectA
                 )}
               </div>
               <p className="text-[11px] text-muted-foreground">
-                Other computers on your Wi-Fi/network connect to this address. Use your machine&apos;s network IP (not &quot;localhost&quot;):
+                {isCloudHosted
+                  ? 'Any Windows 10/11 PC anywhere can connect directly to this cloud server URL:'
+                  : 'Other computers on your Wi-Fi/network connect to this address. Use your machine\u0027s network IP (not "localhost"):'}
               </p>
               <div className="flex items-center gap-2">
                 <input
@@ -349,24 +361,30 @@ export function ConnectAgentModal({ isOpen, onClose, onPairedSuccess }: ConnectA
                   </div>
                 </div>
 
-                {/* Download Desktop Installer Card */}
+                {/* Agent Installer / PowerShell Client Download Card */}
                 <div className="p-4 rounded-xl border border-brand-500/30 bg-brand-500/5 flex flex-col sm:flex-row items-center justify-between gap-3">
                   <div>
                     <h5 className="font-bold text-xs text-foreground flex items-center gap-2">
                       <Download className="h-4 w-4 text-brand-500" />
-                      <span>Windows Desktop Agent Installer (.exe)</span>
+                      <span>
+                        {installerAvailable
+                          ? 'Windows Desktop Agent Installer (.exe)'
+                          : 'Windows PowerShell Agent (UpdatePilot-Client.ps1)'}
+                      </span>
                     </h5>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Standalone Inno Setup installer bundling a private Node.js runtime and Setup Wizard (26.04 MB).
+                      {installerAvailable
+                        ? 'Standalone Inno Setup installer bundling a private Node.js runtime and Setup Wizard (26.04 MB).'
+                        : 'Zero-dependency Windows 10/11 client script. Run the PowerShell command below or download the script directly.'}
                     </p>
                   </div>
                   <a
-                    href={`${serverUrl}/api/v1/agent/download`}
-                    download="UpdatePilot-Agent-Setup-1.0.0-x64.exe"
+                    href={installerAvailable ? exeDownloadUrl : scriptDownloadUrl}
+                    download={installerAvailable ? 'UpdatePilot-Agent-Setup-1.0.0-x64.exe' : 'UpdatePilot-Client.ps1'}
                     className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold text-xs shadow-md shadow-brand-500/20 transition-all flex-shrink-0"
                   >
                     <Download className="h-3.5 w-3.5" />
-                    <span>Download Installer</span>
+                    <span>{installerAvailable ? 'Download Installer' : 'Download Script (.ps1)'}</span>
                   </a>
                 </div>
 
@@ -374,7 +392,7 @@ export function ConnectAgentModal({ isOpen, onClose, onPairedSuccess }: ConnectA
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
                     <span className="font-semibold text-foreground">
-                      Or on any remote Windows PC, open PowerShell and run:
+                      On any Windows PC, open PowerShell and run:
                     </span>
                     <button
                       onClick={() => copyToClipboard(networkCommand)}
@@ -395,16 +413,14 @@ export function ConnectAgentModal({ isOpen, onClose, onPairedSuccess }: ConnectA
                     <span>Listening for remote computer handshake...</span>
                   </div>
                   <a
-                    href={
-                      serverUrl.includes('localhost') || serverUrl.includes('127.0.0.1')
-                        ? `${serverUrl}/api/v1/agent/download?format=ps1`
-                        : rawFallbackScriptUrl
-                    }
-                    download="UpdatePilot-Client.ps1"
+                    href={installerAvailable ? scriptDownloadUrl : installScriptUrl}
+                    target={installerAvailable ? undefined : '_blank'}
+                    rel={installerAvailable ? undefined : 'noopener noreferrer'}
+                    download={installerAvailable ? 'UpdatePilot-Client.ps1' : undefined}
                     className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1"
                   >
                     <Download className="h-3.5 w-3.5" />
-                    <span>Download Script File</span>
+                    <span>{installerAvailable ? 'Download Script File' : 'Direct Script Link'}</span>
                   </a>
                 </div>
               </div>

@@ -1,6 +1,7 @@
 import { jsonSuccess } from '@/server/apiResponse';
 import { prisma } from '@/server/db';
 import { isSupabaseConfigured, getSupabaseAdmin, getSupabaseEnv } from '@/lib/supabase/admin';
+import { isInstallerAvailable } from '@/server/assets/agentAssets';
 
 export const dynamic = 'force-dynamic';
 
@@ -78,6 +79,7 @@ export async function GET() {
     platform: process.platform,
     isCloudHosted: isVercel || process.platform !== 'win32',
     supportsLocalWinGet: process.platform === 'win32',
+    installerAvailable: isInstallerAvailable(),
     timestamp: new Date().toISOString(),
   });
 }

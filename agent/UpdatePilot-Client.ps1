@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     UpdatePilot Standalone Windows Client (Zero-Dependency PowerShell Edition)
 .DESCRIPTION
@@ -182,7 +182,7 @@ function Get-WinGetApps {
 if ($Unpair) {
     if (Test-Path $CredPath) {
         Remove-Item $CredPath -Force
-        Write-Host "✔ Host unpaired and credentials removed." -ForegroundColor Green
+        Write-Host "[OK] Host unpaired and credentials removed." -ForegroundColor Green
     } else {
         Write-Host "Host is not currently paired." -ForegroundColor Yellow
     }
@@ -224,7 +224,7 @@ if ($Pair) {
         $resp = Invoke-RestMethod -Uri "$Server/api/v1/devices/pair" -Method POST -Body $body -ContentType "application/json"
         if ($resp.success) {
             Save-Creds -serverUrl $Server -deviceId $resp.data.deviceId -token $resp.data.token
-            Write-Host "✔ Successfully paired host: $env:COMPUTERNAME!" -ForegroundColor Green
+            Write-Host "[OK] Successfully paired host: $env:COMPUTERNAME!" -ForegroundColor Green
             Write-Host "Device ID: $($resp.data.deviceId)" -ForegroundColor Gray
 
             # Auto-run initial scan
@@ -237,7 +237,7 @@ if ($Pair) {
 
             $headers = @{ "Authorization" = "Bearer $($resp.data.token)" }
             $scanRes = Invoke-RestMethod -Uri "$Server/api/v1/agent/scans/submit" -Method POST -Body $scanPayload -ContentType "application/json" -Headers $headers
-            Write-Host "✔ Software inventory synchronized: $($apps.Count) applications discovered!" -ForegroundColor Green
+            Write-Host "[OK] Software inventory synchronized: $($apps.Count) applications discovered!" -ForegroundColor Green
         } else {
             Write-Host "[ERROR] Pairing failed: $($resp.error.message)" -ForegroundColor Red
             exit 1
@@ -269,7 +269,7 @@ if ($Scan -and -not $Pair) {
 
     try {
         $scanRes = Invoke-RestMethod -Uri "$($creds.Server)/api/v1/agent/scans/submit" -Method POST -Body $scanPayload -ContentType "application/json" -Headers $headers
-        Write-Host "✔ Scan submitted: $($apps.Count) applications recorded on server!" -ForegroundColor Green
+        Write-Host "[OK] Scan submitted: $($apps.Count) applications recorded on server!" -ForegroundColor Green
     } catch {
         Write-Host "[ERROR] Scan submission failed: $($_.Exception.Message)" -ForegroundColor Red
     }
@@ -370,7 +370,7 @@ if ($Service) {
 
                     $repBody = @{ status = "COMPLETED"; logs = "Discovered $($apps.Count) applications" } | ConvertTo-Json
                     Invoke-RestMethod -Uri "$($creds.Server)/api/v1/agent/jobs/$($job.id)/report" -Method POST -Body $repBody -ContentType "application/json" -Headers $headers | Out-Null
-                    Write-Host "✔ Scan job completed ($($apps.Count) apps)." -ForegroundColor Green
+                    Write-Host "[OK] Scan job completed ($($apps.Count) apps)." -ForegroundColor Green
                 } elseif ($job.type -eq "UPDATE") {
                     $pkgId = $job.payload.packageId
                     $targetVer = $job.payload.targetVersion
@@ -429,14 +429,14 @@ if ($Service) {
                                 logs = "Upgrade successful and independently verified installed version: $actualInstalledVer"
                             } | ConvertTo-Json
                             Invoke-RestMethod -Uri "$($creds.Server)/api/v1/agent/jobs/$($job.id)/report" -Method POST -Body $repBody -ContentType "application/json" -Headers $headers | Out-Null
-                            Write-Host "✔ Upgrade job succeeded and verified for $pkgId ($actualInstalledVer)!" -ForegroundColor Green
+                            Write-Host "[OK] Upgrade job succeeded and verified for $pkgId ($actualInstalledVer)!" -ForegroundColor Green
                         } else {
                             $errMsg = if (-not $actualInstalledVer) {
                                 "Verification failed: Package '$pkgId' was not found in installed inventory after upgrade."
                             } else {
                                 "Verification failed: Detected installed version '$actualInstalledVer' does not match target version '$targetVer'."
                             }
-                            Write-Host "✖ $errMsg" -ForegroundColor Red
+                            Write-Host "[FAIL] $errMsg" -ForegroundColor Red
                             $repBody = @{
                                 status = "FAILED"
                                 exitCode = $exitCode
@@ -448,7 +448,7 @@ if ($Service) {
                     } else {
                         $repBody = @{ status = "FAILED"; exitCode = $exitCode; errorDetails = "WinGet exited with code $exitCode" } | ConvertTo-Json
                         Invoke-RestMethod -Uri "$($creds.Server)/api/v1/agent/jobs/$($job.id)/report" -Method POST -Body $repBody -ContentType "application/json" -Headers $headers | Out-Null
-                        Write-Host "✖ Upgrade job failed with code $exitCode" -ForegroundColor Red
+                        Write-Host "[FAIL] Upgrade job failed with code $exitCode" -ForegroundColor Red
                     }
                 }
             }

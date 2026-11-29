@@ -23,12 +23,21 @@ export async function GET() {
         dbStatus = 'error';
         dbError = dbErr.message;
       } else {
-        const { error: authErr } = await supabase.auth.admin.listUsers({ page: 1, perPage: 1 });
-        if (authErr) {
+        const { error: devErr } = await supabase
+          .from('devices')
+          .select('id, user_id, last_seen_at, pairing_code, pairing_code_expires_at')
+          .limit(1);
+        if (devErr) {
           dbStatus = 'error';
-          dbError = `Auth check failed: ${authErr.message}`;
+          dbError = `Devices table check failed: ${devErr.message}`;
         } else {
-          dbStatus = 'connected';
+          const { error: authErr } = await supabase.auth.admin.listUsers({ page: 1, perPage: 1 });
+          if (authErr) {
+            dbStatus = 'error';
+            dbError = `Auth check failed: ${authErr.message}`;
+          } else {
+            dbStatus = 'connected';
+          }
         }
       }
     } catch (err: unknown) {

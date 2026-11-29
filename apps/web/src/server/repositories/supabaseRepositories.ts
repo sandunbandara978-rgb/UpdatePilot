@@ -218,7 +218,10 @@ export class SupabaseDeviceRepository implements IDeviceRepository {
       .eq('user_id', userId)
       .order('last_seen_at', { ascending: false });
 
-    if (error || !data) return [];
+    if (error) {
+      throw new Error(`Failed to list devices for user: ${error.message}`);
+    }
+    if (!data) return [];
     return data.map((d) => ({
       id: d.id,
       userId: d.user_id,

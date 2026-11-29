@@ -24,7 +24,8 @@ interface DeviceContextType {
   storageMode: string;
   hasExplicitSelection: boolean;
   needsThisComputerPairing: boolean;
-  refreshDevices: () => Promise<void>;
+  isViewingRemoteFallback: boolean;
+  refreshDevices: (silent?: boolean) => Promise<void>;
   isLoading: boolean;
 }
 
@@ -110,7 +111,7 @@ export function DeviceProvider({ children }: { children: React.ReactNode }) {
     [setSelectedDeviceId]
   );
 
-  const refreshDevices = useCallback(async () => {
+  const refreshDevices = useCallback(async (_silent = false) => {
     try {
       const [devRes, healthRes, localIdentity] = await Promise.all([
         fetch('/api/v1/devices', { cache: 'no-store' }),
@@ -119,10 +120,15 @@ export function DeviceProvider({ children }: { children: React.ReactNode }) {
       ]);
 
       let localWinGet = true;
+      let localHostname: string | null = null;
       if (healthRes && healthRes.ok) {
         const healthData = await healthRes.json();
         if (healthData.success && healthData.data) {
           localWinGet = Boolean(healthData.data.supportsLocalWinGet);
+          localHostname =
+            typeof healthData.data.localHostname === 'string'
+              ? healthData.data.localHostname
+              : null;
           setSupportsLocalWinGet(localWinGet);
           setIsCloudHosted(Boolean(healthData.data.isCloudHosted));
           if (healthData.data.storageMode) {
@@ -140,6 +146,7 @@ export function DeviceProvider({ children }: { children: React.ReactNode }) {
         setDevices(cleanDevices);
 
         let resolvedBoundId: string | null = null;
+        let detectedByLiveIdentity = false;
 
         // 1. Auto-detect matching host via local loopback agent identity if running on this PC
         if (typeof window !== 'undefined' && localIdentity) {
@@ -151,6 +158,7 @@ export function DeviceProvider({ children }: { children: React.ReactNode }) {
             const byId = cleanDevices.find((d) => d.id === localIdentity.deviceId);
             if (byId) {
               resolvedBoundId = byId.id;
+              detectedByLiveIdentity = true;
             }
           }
           if (!resolvedBoundId && sameOrigin && localIdentity.computerName) {
@@ -160,6 +168,7 @@ export function DeviceProvider({ children }: { children: React.ReactNode }) {
               cleanDevices.find((d) => d.deviceName.toLowerCase() === targetName);
             if (byName) {
               resolvedBoundId = byName.id;
+              detectedByLiveIdentity = true;
             }
           }
         }
@@ -184,11 +193,18 @@ export function DeviceProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        // 3. On local Windows server, prefer the embedded local engine device if no bound agent ID exists
+        // 3. On local Windows server, match current Windows hostname first, then local engine fallback
         if (!resolvedBoundId && localWinGet) {
-          const localEngineDev = cleanDevices.find(
-            (d) => d.agentVersion?.includes('Local Engine') || d.id.startsWith('dev_local_')
-          );
+          const byHostname = localHostname
+            ? cleanDevices.find((d) =>
+                d.deviceName.toLowerCase().startsWith(localHostname!.toLowerCase())
+              )
+            : null;
+          const localEngineDev =
+            byHostname ||
+            cleanDevices.find(
+              (d) => d.agentVersion?.includes('Local Engine') || d.id.startsWith('dev_local_')
+            );
           if (localEngineDev) {
             resolvedBoundId = localEngineDev.id;
           }
@@ -197,7 +213,8 @@ export function DeviceProvider({ children }: { children: React.ReactNode }) {
         setThisComputerDeviceId(resolvedBoundId);
 
         // 4. Determine selectedDeviceId cleanly: preserve explicit in-tab selection,
-        //    then this-PC binding, then automatically surface paired fleet devices.
+        //    switch immediately when live local agent bridge connects on this PC,
+        //    otherwise use this-PC binding or automatically surface paired fleet devices.
         let sessionPick: string | null = null;
         if (typeof window !== 'undefined') {
           try {
@@ -207,7 +224,10 @@ export function DeviceProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        if (
+        if (detectedByLiveIdentity && resolvedBoundId && !sessionPick) {
+          setSelectedDeviceIdState(resolvedBoundId);
+          setHasExplicitSelection(true);
+        } else if (
           sessionPick &&
           ((sessionPick === 'ALL' && cleanDevices.length > 0) ||
             cleanDevices.some((d) => d.id === sessionPick))
@@ -233,14 +253,29 @@ export function DeviceProvider({ children }: { children: React.ReactNode }) {
   }, [boundStorageKey, sessionStorageKey]);
 
   useEffect(() => {
-    refreshDevices();
+    refreshDevices(false);
   }, [refreshDevices]);
+
+  // Continuously detect a local Windows agent on this PC (5s) and keep fleet online/offline live (15s)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const intervalMs = !supportsLocalWinGet && !thisComputerDeviceId ? 5000 : 15000;
+    const timer = window.setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        refreshDevices(true);
+      }
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [refreshDevices, supportsLocalWinGet, thisComputerDeviceId]);
 
   const activeDevice =
     selectedDeviceId === 'ALL' ? null : devices.find((d) => d.id === selectedDeviceId) || null;
 
   const needsThisComputerPairing =
     !isLoading && !supportsLocalWinGet && devices.length === 0;
+
+  const isViewingRemoteFallback =
+    !isLoading && !supportsLocalWinGet && !thisComputerDeviceId && devices.length > 0;
 
   return (
     <DeviceContext.Provider
@@ -257,6 +292,7 @@ export function DeviceProvider({ children }: { children: React.ReactNode }) {
         storageMode,
         hasExplicitSelection,
         needsThisComputerPairing,
+        isViewingRemoteFallback,
         refreshDevices,
         isLoading,
       }}

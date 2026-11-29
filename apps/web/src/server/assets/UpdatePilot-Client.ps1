@@ -48,10 +48,10 @@ function Ensure-Dir {
 function Save-Creds($serverUrl, $deviceId, $token) {
     Ensure-Dir
     $data = @{
-        Server = $serverUrl
-        DeviceId = $deviceId
-        Token = $token
-        PairedAt = (Get-Date).ToString("o")
+        Server       = $serverUrl
+        DeviceId     = $deviceId
+        Token        = $token
+        PairedAt     = (Get-Date).ToString("o")
         ComputerName = $env:COMPUTERNAME
     }
     $json = $data | ConvertTo-Json -Compress
@@ -63,7 +63,8 @@ function Load-Creds {
         try {
             $raw = Get-Content -Path $CredPath -Raw
             return $raw | ConvertFrom-Json
-        } catch {
+        }
+        catch {
             return $null
         }
     }
@@ -78,8 +79,8 @@ function Invoke-PilotApi {
         [hashtable]$Headers = @{}
     )
     $params = @{
-        Uri = $Uri
-        Method = $Method
+        Uri     = $Uri
+        Method  = $Method
         Headers = $Headers
     }
     if ($null -ne $BodyObj) {
@@ -89,7 +90,8 @@ function Invoke-PilotApi {
     }
     try {
         return Invoke-RestMethod @params
-    } catch {
+    }
+    catch {
         $errDetail = $_.Exception.Message
         if ($_.Exception.Response) {
             try {
@@ -103,7 +105,8 @@ function Invoke-PilotApi {
                         $errDetail = "$($errJson.error.message)$codeTag"
                     }
                 }
-            } catch {}
+            }
+            catch {}
         }
         throw (New-Object System.Exception($errDetail, $_.Exception))
     }
@@ -162,27 +165,30 @@ function Parse-WinGetTable($rawOutput) {
                     $rawAvail = $line.Substring($availCol, $srcCol - $availCol).Trim()
                     if ($rawAvail) { $avail = $rawAvail }
                     $source = $line.Substring($srcCol).Trim()
-                } else {
+                }
+                else {
                     $rawAvail = $line.Substring($availCol).Trim()
                     if ($rawAvail) { $avail = $rawAvail }
                 }
-            } else {
+            }
+            else {
                 $ver = $line.Substring($verCol).Trim()
             }
 
             if ($name -and $ver) {
                 $rows.Add([PSCustomObject]@{
-                    name = $name
-                    packageId = $id
-                    installedVersion = $ver
-                    availableVersion = $avail
-                    source = if ($source) { $source } elseif ($id) { "winget" } else { "local" }
-                })
+                        name             = $name
+                        packageId        = $id
+                        installedVersion = $ver
+                        availableVersion = $avail
+                        source           = if ($source) { $source } elseif ($id) { "winget" } else { "local" }
+                    })
             }
-        } catch {}
+        }
+        catch {}
     }
 
-    return ,$rows.ToArray()
+    return , $rows.ToArray()
 }
 
 function Get-WinGetApps {
@@ -190,7 +196,7 @@ function Get-WinGetApps {
     $wingetCheck = (Get-Command winget -ErrorAction SilentlyContinue)
     if (-not $wingetCheck) {
         Write-Host "[ERROR] winget.exe not found. WinGet is required." -ForegroundColor Red
-        return ,@()
+        return , @()
     }
 
     $prevEncoding = [Console]::OutputEncoding
@@ -200,7 +206,8 @@ function Get-WinGetApps {
         $ErrorActionPreference = "Continue"
         $rawList = & winget list --accept-source-agreements 2>$null
         $rawUpgrade = & winget upgrade --accept-source-agreements 2>$null
-    } finally {
+    }
+    finally {
         $ErrorActionPreference = $prevErrPref
         [Console]::OutputEncoding = $prevEncoding
     }
@@ -221,7 +228,7 @@ function Get-WinGetApps {
         }
     }
 
-    return ,$installed
+    return , $installed
 }
 
 # --- Actions ---
@@ -230,7 +237,8 @@ if ($Unpair) {
     if (Test-Path $CredPath) {
         Remove-Item $CredPath -Force
         Write-Host "[OK] Host unpaired and credentials removed." -ForegroundColor Green
-    } else {
+    }
+    else {
         Write-Host "Host is not currently paired." -ForegroundColor Yellow
     }
     exit 0
@@ -245,7 +253,8 @@ if ($Status) {
         Write-Host "Device ID: $($creds.DeviceId)"
         Write-Host "Server:    $($creds.Server)"
         Write-Host "Paired At: $($creds.PairedAt)"
-    } else {
+    }
+    else {
         Write-Host "Status: Not Paired" -ForegroundColor Yellow
         Write-Host "Run with -Pair <CODE> -Server <URL> to connect this computer."
     }
@@ -262,9 +271,9 @@ if ($Pair) {
 
     try {
         $resp = Invoke-PilotApi -Method "POST" -Uri "$Server/api/v1/devices/pair" -BodyObj @{
-            pairingCode = $Pair.Trim()
-            deviceName = $env:COMPUTERNAME
-            osVersion = "Windows ($([System.Environment]::OSVersion.VersionString)) $([System.Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE'))"
+            pairingCode  = $Pair.Trim()
+            deviceName   = $env:COMPUTERNAME
+            osVersion    = "Windows ($([System.Environment]::OSVersion.VersionString)) $([System.Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE'))"
             agentVersion = $AgentVersion
         }
         if ($resp.success) {
@@ -278,18 +287,21 @@ if ($Pair) {
             $headers = @{ "Authorization" = "Bearer $($resp.data.token)" }
             try {
                 $scanRes = Invoke-PilotApi -Method "POST" -Uri "$Server/api/v1/agent/scans/submit" -Headers $headers -BodyObj @{
-                    scanJobId = "initial_scan_" + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+                    scanJobId    = "initial_scan_" + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
                     applications = @($apps)
                 }
                 Write-Host "[OK] Software inventory synchronized: $($apps.Count) applications discovered!" -ForegroundColor Green
-            } catch {
+            }
+            catch {
                 Write-Host "[WARNING] Host paired, but initial inventory sync failed: $($_.Exception.Message)" -ForegroundColor Yellow
             }
-        } else {
+        }
+        else {
             Write-Host "[ERROR] Pairing failed: $($resp.error.message)" -ForegroundColor Red
             exit 1
         }
-    } catch {
+    }
+    catch {
         Write-Host "[ERROR] Pairing failed for $Server : $($_.Exception.Message)" -ForegroundColor Red
         exit 1
     }
@@ -311,11 +323,12 @@ if ($Scan -and -not $Pair) {
     $apps = @(Get-WinGetApps)
     try {
         $scanRes = Invoke-PilotApi -Method "POST" -Uri "$($creds.Server)/api/v1/agent/scans/submit" -Headers $headers -BodyObj @{
-            scanJobId = "manual_scan_" + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+            scanJobId    = "manual_scan_" + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
             applications = @($apps)
         }
         Write-Host "[OK] Scan submitted: $($apps.Count) applications recorded on server!" -ForegroundColor Green
-    } catch {
+    }
+    catch {
         Write-Host "[ERROR] Scan submission failed: $($_.Exception.Message)" -ForegroundColor Red
     }
     if (-not $Service) {
@@ -326,54 +339,60 @@ if ($Scan -and -not $Pair) {
 function Start-LocalIdentityBridge($creds, $agentVer) {
     try {
         $identityJson = (@{
-            computerName = $env:COMPUTERNAME
-            deviceId = $creds.DeviceId
-            server = $creds.Server.TrimEnd('/')
-            agentVersion = $agentVer
-        } | ConvertTo-Json -Compress)
+                computerName = $env:COMPUTERNAME
+                deviceId     = $creds.DeviceId
+                server       = $creds.Server.TrimEnd('/')
+                agentVersion = $agentVer
+            } | ConvertTo-Json -Compress)
 
         $rs = [runspacefactory]::CreateRunspace()
         $rs.Open()
         $ps = [powershell]::Create()
         $ps.Runspace = $rs
         [void]$ps.AddScript({
-            param($payloadJson)
-            try {
-                $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 47832)
-                $listener.Start()
-                while ($true) {
-                    $client = $listener.AcceptTcpClient()
-                    try {
-                        $stream = $client.GetStream()
-                        $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::ASCII, $false, 1024, $true)
-                        $requestLine = $reader.ReadLine()
-                        while ($true) {
-                            $headerLine = $reader.ReadLine()
-                            if ([string]::IsNullOrEmpty($headerLine)) { break }
+                param($payloadJson)
+                try {
+                    $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 47832)
+                    $listener.Start()
+                    while ($true) {
+                        $client = $listener.AcceptTcpClient()
+                        try {
+                            $stream = $client.GetStream()
+                            $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::ASCII, $false, 1024, $true)
+                            $requestLine = $reader.ReadLine()
+                            if ([string]::IsNullOrEmpty($requestLine)) { continue }
+                            while ($true) {
+                                $headerLine = $reader.ReadLine()
+                                if ([string]::IsNullOrEmpty($headerLine)) { break }
+                            }
+                            $isOptions = $requestLine.StartsWith("OPTIONS ")
+                            $isIdentity = $requestLine -match "^GET\s+/identity"
+                            $cors = "Access-Control-Allow-Origin: *`r`nAccess-Control-Allow-Private-Network: true`r`nAccess-Control-Allow-Methods: GET, OPTIONS`r`nAccess-Control-Allow-Headers: Content-Type, Access-Control-Request-Private-Network`r`nConnection: close`r`n"
+                            if ($isOptions) {
+                                $resp = "HTTP/1.1 204 No Content`r`n" + $cors + "`r`n"
+                            }
+                            elseif ($isIdentity) {
+                                $bytesLen = [System.Text.Encoding]::UTF8.GetByteCount($payloadJson)
+                                $resp = "HTTP/1.1 200 OK`r`nContent-Type: application/json; charset=utf-8`r`nContent-Length: $bytesLen`r`nCache-Control: no-store`r`n" + $cors + "`r`n" + $payloadJson
+                            }
+                            else {
+                                $resp = "HTTP/1.1 404 Not Found`r`nContent-Length: 0`r`n" + $cors + "`r`n"
+                            }
+                            $outBytes = [System.Text.Encoding]::UTF8.GetBytes($resp)
+                            $stream.Write($outBytes, 0, $outBytes.Length)
+                            $stream.Flush()
                         }
-                        $isOptions = $requestLine -and $requestLine.StartsWith("OPTIONS ")
-                        $isIdentity = $requestLine -and ($requestLine -match "^GET\s+/identity")
-                        $cors = "Access-Control-Allow-Origin: *`r`nAccess-Control-Allow-Private-Network: true`r`nAccess-Control-Allow-Methods: GET, OPTIONS`r`nAccess-Control-Allow-Headers: Content-Type`r`nConnection: close`r`n"
-                        if ($isOptions) {
-                            $resp = "HTTP/1.1 204 No Content`r`n" + $cors + "`r`n"
-                        } elseif ($isIdentity) {
-                            $bytesLen = [System.Text.Encoding]::UTF8.GetByteCount($payloadJson)
-                            $resp = "HTTP/1.1 200 OK`r`nContent-Type: application/json; charset=utf-8`r`nContent-Length: $bytesLen`r`nCache-Control: no-store`r`n" + $cors + "`r`n" + $payloadJson
-                        } else {
-                            $resp = "HTTP/1.1 404 Not Found`r`nContent-Length: 0`r`n" + $cors + "`r`n"
+                        catch {} finally {
+                            $client.Close()
                         }
-                        $outBytes = [System.Text.Encoding]::UTF8.GetBytes($resp)
-                        $stream.Write($outBytes, 0, $outBytes.Length)
-                        $stream.Flush()
-                    } catch {} finally {
-                        $client.Close()
                     }
                 }
-            } catch {}
-        }).AddArgument($identityJson)
+                catch {}
+            }).AddArgument($identityJson)
         [void]$ps.BeginInvoke()
         return @{ Ps = $ps; Runspace = $rs }
-    } catch {
+    }
+    catch {
         return $null
     }
 }
@@ -384,18 +403,30 @@ if ($Service) {
     Write-Host "Server: $($creds.Server) | Device ID: $($creds.DeviceId)"
     Write-Host "Press Ctrl+C to terminate."
 
-    $lastHeartbeat = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $lastHeartbeat = 0
+    $lastAutoScan = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 
     while ($true) {
         try {
             $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-            if ($now - $lastHeartbeat -ge 30) {
+            if ($now - $lastHeartbeat -ge 20) {
                 # Dispatched heartbeat
                 Invoke-PilotApi -Method "POST" -Uri "$($creds.Server)/api/v1/agent/heartbeat" -Headers $headers -BodyObj @{
-                    status = "ONLINE"
+                    status       = "ONLINE"
                     agentVersion = $AgentVersion
                 } | Out-Null
                 $lastHeartbeat = $now
+            }
+
+            if ($now - $lastAutoScan -ge 300) {
+                Write-Host "[UpdatePilot] Running scheduled real-time WinGet inventory refresh..." -ForegroundColor Cyan
+                $scheduledApps = @(Get-WinGetApps)
+                Invoke-PilotApi -Method "POST" -Uri "$($creds.Server)/api/v1/agent/scans/submit" -Headers $headers -BodyObj @{
+                    scanJobId    = "realtime_scan_" + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+                    applications = @($scheduledApps)
+                } | Out-Null
+                $lastAutoScan = $now
+                Write-Host "[OK] Real-time inventory synced ($($scheduledApps.Count) apps)." -ForegroundColor Green
             }
 
             # Poll for jobs
@@ -410,16 +441,17 @@ if ($Service) {
                 if ($job.type -eq "SCAN") {
                     $apps = @(Get-WinGetApps)
                     Invoke-PilotApi -Method "POST" -Uri "$($creds.Server)/api/v1/agent/scans/submit" -Headers $headers -BodyObj @{
-                        scanJobId = $job.id
+                        scanJobId    = $job.id
                         applications = @($apps)
                     } | Out-Null
 
                     Invoke-PilotApi -Method "POST" -Uri "$($creds.Server)/api/v1/agent/jobs/$($job.id)/report" -Headers $headers -BodyObj @{
                         status = "COMPLETED"
-                        logs = "Discovered $($apps.Count) applications"
+                        logs   = "Discovered $($apps.Count) applications"
                     } | Out-Null
                     Write-Host "[OK] Scan job completed ($($apps.Count) apps)." -ForegroundColor Green
-                } elseif ($job.type -eq "UPDATE") {
+                }
+                elseif ($job.type -eq "UPDATE") {
                     $pkgId = $job.payload.packageId
                     $targetVer = $job.payload.targetVersion
                     Write-Host "[UpdatePilot] Executing verified upgrade for $pkgId -> $targetVer..." -ForegroundColor Yellow
@@ -427,7 +459,7 @@ if ($Service) {
                     # Status: RUNNING
                     Invoke-PilotApi -Method "POST" -Uri "$($creds.Server)/api/v1/agent/jobs/$($job.id)/report" -Headers $headers -BodyObj @{
                         status = "RUNNING"
-                        logs = "Executing WinGet upgrade for $pkgId bound to version $targetVer..."
+                        logs   = "Executing WinGet upgrade for $pkgId bound to version $targetVer..."
                     } | Out-Null
 
                     # Execute WinGet bound strictly to target version with interactive prompts disabled
@@ -449,7 +481,7 @@ if ($Service) {
                         Write-Host "[UpdatePilot] WinGet installer finished (exit code $exitCode). Inspecting installed version..." -ForegroundColor Cyan
                         Invoke-PilotApi -Method "POST" -Uri "$($creds.Server)/api/v1/agent/jobs/$($job.id)/report" -Headers $headers -BodyObj @{
                             status = "VERIFYING"
-                            logs = "Inspecting installed software inventory to verify version change..."
+                            logs   = "Inspecting installed software inventory to verify version change..."
                         } | Out-Null
 
                         $rawList = & winget list --id $pkgId --exact --accept-source-agreements --ignore-warnings --source winget 2>$null
@@ -469,56 +501,62 @@ if ($Service) {
                         }
 
                         # Compare versions strictly (clean leading 'v' prefixes)
-                        $cleanInstalled = if ($actualInstalledVer) { $actualInstalledVer.Trim().TrimStart('v','V') } else { "" }
-                        $cleanExpected = if ($targetVer) { $targetVer.Trim().TrimStart('v','V') } else { "" }
+                        $cleanInstalled = if ($actualInstalledVer) { $actualInstalledVer.Trim().TrimStart('v', 'V') } else { "" }
+                        $cleanExpected = if ($targetVer) { $targetVer.Trim().TrimStart('v', 'V') } else { "" }
 
                         if ($actualInstalledVer -and ($cleanInstalled -eq $cleanExpected)) {
                             $targetStatus = if ($restartRequired) { "RESTART_REQUIRED" } else { "COMPLETED" }
                             Invoke-PilotApi -Method "POST" -Uri "$($creds.Server)/api/v1/agent/jobs/$($job.id)/report" -Headers $headers -BodyObj @{
-                                status = $targetStatus
-                                exitCode = $exitCode
+                                status          = $targetStatus
+                                exitCode        = $exitCode
                                 verifiedVersion = $actualInstalledVer
-                                logs = "Upgrade successful and independently verified installed version: $actualInstalledVer"
+                                logs            = "Upgrade successful and independently verified installed version: $actualInstalledVer"
                             } | Out-Null
                             Write-Host "[OK] Upgrade job succeeded and verified for $pkgId ($actualInstalledVer)!" -ForegroundColor Green
-                        } else {
+                        }
+                        else {
                             $errMsg = if (-not $actualInstalledVer) {
                                 "Verification failed: Package '$pkgId' was not found in installed inventory after upgrade."
-                            } else {
+                            }
+                            else {
                                 "Verification failed: Detected installed version '$actualInstalledVer' does not match target version '$targetVer'."
                             }
                             Write-Host "[FAIL] $errMsg" -ForegroundColor Red
                             Invoke-PilotApi -Method "POST" -Uri "$($creds.Server)/api/v1/agent/jobs/$($job.id)/report" -Headers $headers -BodyObj @{
-                                status = "FAILED"
-                                exitCode = $exitCode
+                                status       = "FAILED"
+                                exitCode     = $exitCode
                                 errorDetails = $errMsg
-                                logs = "WinGet exited with code $exitCode, but post-install inspection failed to verify target version."
+                                logs         = "WinGet exited with code $exitCode, but post-install inspection failed to verify target version."
                             } | Out-Null
                         }
-                    } else {
+                    }
+                    else {
                         Invoke-PilotApi -Method "POST" -Uri "$($creds.Server)/api/v1/agent/jobs/$($job.id)/report" -Headers $headers -BodyObj @{
-                            status = "FAILED"
-                            exitCode = $exitCode
+                            status       = "FAILED"
+                            exitCode     = $exitCode
                             errorDetails = "WinGet exited with code $exitCode"
                         } | Out-Null
                         Write-Host "[FAIL] Upgrade job failed with code $exitCode" -ForegroundColor Red
                     }
                 }
             }
-        } catch {
+        }
+        catch {
             $errMsg = $_.Exception.Message
             if ($errMsg -match "EPHEMERAL_SESSION_LOST") {
                 Write-Host "[WARNING] Cloud server ($($creds.Server)) is running in ephemeral-memory mode without a Supabase/PostgreSQL database, so pairing state reset across serverless instances. Pair again or configure Supabase env vars in Vercel." -ForegroundColor Yellow
-            } elseif ($errMsg -match "TOKEN_REVOKED|401|Unauthorized|revoked") {
+            }
+            elseif ($errMsg -match "TOKEN_REVOKED|401|Unauthorized|revoked") {
                 Write-Host "[ERROR] Agent credentials revoked or rejected by server. Clearing local credentials and stopping." -ForegroundColor Red
                 if (Test-Path $CredPath) { Remove-Item $CredPath -Force }
                 break
-            } else {
+            }
+            else {
                 Write-Host "[WARNING] Polling error: $errMsg" -ForegroundColor DarkGray
             }
         }
 
-        Start-Sleep -Seconds 15
+        Start-Sleep -Seconds 8
     }
     exit 0
 }

@@ -24,8 +24,14 @@ export interface NavbarProps {
 export function Navbar({ onScanClick, onConnectAgentClick, isScanning = false }: NavbarProps) {
   const [isDark, setIsDark] = useState(false);
   const { toggle } = useMobileNav();
-  const { devices, selectedDeviceId, setSelectedDeviceId, thisComputerDeviceId, needsThisComputerPairing } =
-    useDeviceContext();
+  const {
+    devices,
+    selectedDeviceId,
+    setSelectedDeviceId,
+    thisComputerDeviceId,
+    needsThisComputerPairing,
+    isViewingRemoteFallback,
+  } = useDeviceContext();
 
   const onlineDevices = devices.filter((d) => d.status === 'ONLINE');
   const hasOnline = onlineDevices.length > 0;
@@ -142,7 +148,9 @@ export function Navbar({ onScanClick, onConnectAgentClick, isScanning = false }:
             className="gap-2 text-xs font-medium rounded-full border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-transparent shadow-sm hover:shadow transition-all"
           >
             <KeyRound className="h-3.5 w-3.5 text-[#0071e3]" />
-            <span className="hidden xs:inline">Connect Host</span>
+            <span className="hidden xs:inline">
+              {isViewingRemoteFallback ? 'Connect This PC' : 'Connect Host'}
+            </span>
           </Button>
         )}
 

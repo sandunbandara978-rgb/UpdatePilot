@@ -14,8 +14,6 @@ prisma/dev.db
 prisma/dev.db-journal
 
 # Environment variables
-.env
-.env.local
 .env.development.local
 .env.test.local
 .env.production.local
@@ -26,7 +24,6 @@ agent/*.log
 *.log
 
 # IDE and OS files
-.vscode/
 .idea/
 .DS_Store
 Thumbs.db
@@ -40,3 +37,4 @@ data/
 apps/web/data/
 *.tsbuildinfo
 .vercel
+config.bat

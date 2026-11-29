@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     UpdatePilot Standalone Windows Client (Zero-Dependency PowerShell Edition)
 .DESCRIPTION
@@ -360,13 +360,14 @@ function Start-LocalIdentityBridge($creds, $agentVer) {
                             $stream = $client.GetStream()
                             $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::ASCII, $false, 1024, $true)
                             $requestLine = $reader.ReadLine()
+                            if ([string]::IsNullOrEmpty($requestLine)) { continue }
                             while ($true) {
                                 $headerLine = $reader.ReadLine()
                                 if ([string]::IsNullOrEmpty($headerLine)) { break }
                             }
-                            $isOptions = $requestLine -and $requestLine.StartsWith("OPTIONS ")
-                            $isIdentity = $requestLine -and ($requestLine -match "^GET\s+/identity")
-                            $cors = "Access-Control-Allow-Origin: *`r`nAccess-Control-Allow-Private-Network: true`r`nAccess-Control-Allow-Methods: GET, OPTIONS`r`nAccess-Control-Allow-Headers: Content-Type`r`nConnection: close`r`n"
+                            $isOptions = $requestLine.StartsWith("OPTIONS ")
+                            $isIdentity = $requestLine -match "^GET\s+/identity"
+                            $cors = "Access-Control-Allow-Origin: *`r`nAccess-Control-Allow-Private-Network: true`r`nAccess-Control-Allow-Methods: GET, OPTIONS`r`nAccess-Control-Allow-Headers: Content-Type, Access-Control-Request-Private-Network`r`nConnection: close`r`n"
                             if ($isOptions) {
                                 $resp = "HTTP/1.1 204 No Content`r`n" + $cors + "`r`n"
                             }
@@ -402,18 +403,30 @@ if ($Service) {
     Write-Host "Server: $($creds.Server) | Device ID: $($creds.DeviceId)"
     Write-Host "Press Ctrl+C to terminate."
 
-    $lastHeartbeat = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $lastHeartbeat = 0
+    $lastAutoScan = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 
     while ($true) {
         try {
             $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-            if ($now - $lastHeartbeat -ge 30) {
+            if ($now - $lastHeartbeat -ge 20) {
                 # Dispatched heartbeat
                 Invoke-PilotApi -Method "POST" -Uri "$($creds.Server)/api/v1/agent/heartbeat" -Headers $headers -BodyObj @{
                     status       = "ONLINE"
                     agentVersion = $AgentVersion
                 } | Out-Null
                 $lastHeartbeat = $now
+            }
+
+            if ($now - $lastAutoScan -ge 300) {
+                Write-Host "[UpdatePilot] Running scheduled real-time WinGet inventory refresh..." -ForegroundColor Cyan
+                $scheduledApps = @(Get-WinGetApps)
+                Invoke-PilotApi -Method "POST" -Uri "$($creds.Server)/api/v1/agent/scans/submit" -Headers $headers -BodyObj @{
+                    scanJobId    = "realtime_scan_" + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+                    applications = @($scheduledApps)
+                } | Out-Null
+                $lastAutoScan = $now
+                Write-Host "[OK] Real-time inventory synced ($($scheduledApps.Count) apps)." -ForegroundColor Green
             }
 
             # Poll for jobs
@@ -543,7 +556,7 @@ if ($Service) {
             }
         }
 
-        Start-Sleep -Seconds 15
+        Start-Sleep -Seconds 8
     }
     exit 0
 }

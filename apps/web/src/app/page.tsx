@@ -42,11 +42,12 @@ export default function DashboardOverviewPage() {
     supportsLocalWinGet,
     storageMode,
     needsThisComputerPairing,
+    isViewingRemoteFallback,
     isLoading: isDeviceLoading,
     refreshDevices,
   } = useDeviceContext();
 
-  const fetchDashboardData = useCallback(async () => {
+  const fetchDashboardData = useCallback(async (silent = false) => {
     if (isDeviceLoading) return;
     if (needsThisComputerPairing) {
       setMetrics({
@@ -63,7 +64,7 @@ export default function DashboardOverviewPage() {
       return;
     }
 
-    setIsLoading(true);
+    if (!silent) setIsLoading(true);
     try {
       const url =
         selectedDeviceId && selectedDeviceId !== 'ALL'
@@ -77,7 +78,7 @@ export default function DashboardOverviewPage() {
     } catch (err) {
       console.error('Failed to load dashboard:', err);
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   }, [selectedDeviceId, isDeviceLoading, needsThisComputerPairing, devices]);
 
@@ -138,8 +139,19 @@ export default function DashboardOverviewPage() {
 
   // Re-fetch (without full rescan) when selected device changes after first load.
   useEffect(() => {
-    fetchDashboardData();
+    fetchDashboardData(false);
   }, [fetchDashboardData]);
+
+  // Real-time background dashboard refresh while tab is visible
+  useEffect(() => {
+    if (isDeviceLoading || needsThisComputerPairing) return;
+    const timer = window.setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        fetchDashboardData(true);
+      }
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [fetchDashboardData, isDeviceLoading, needsThisComputerPairing]);
 
   const handleScanNow = async () => {
     setIsScanning(true);
@@ -214,6 +226,31 @@ export default function DashboardOverviewPage() {
           <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 flex-shrink-0" />
             <span>{scanMessage}</span>
+          </div>
+        )}
+
+        {!supportsLocalWinGet && !isLoading && isViewingRemoteFallback && (
+          <div className="p-3.5 rounded-xl bg-brand-500/10 border border-brand-500/25 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 text-foreground">
+              <Laptop className="h-4 w-4 text-brand-500 flex-shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <span className="font-bold block">
+                  Viewing {activeDevice ? activeDevice.deviceName : `Fleet (${devices.length} Hosts)`} — Connect This PC to Show Its Own Real-Time Updates
+                </span>
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  Opened UpdatePilot on another Windows computer? Pair this computer to automatically identify it and stream its own live WinGet software &amp; updates here.
+                </p>
+              </div>
+            </div>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setIsConnectModalOpen(true)}
+              className="gap-1.5 text-xs shrink-0"
+            >
+              <Laptop className="h-3.5 w-3.5" />
+              <span>Connect This Computer</span>
+            </Button>
           </div>
         )}
 

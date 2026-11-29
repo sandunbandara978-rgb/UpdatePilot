@@ -92,7 +92,7 @@ export function OutdatedSoftwareHub({
     return map;
   }, [devices]);
 
-  const fetchUpdates = useCallback(async () => {
+  const fetchUpdates = useCallback(async (silent = false) => {
     if (isDeviceLoading) return;
     if (needsThisComputerPairing) {
       setUpdates([]);
@@ -100,7 +100,7 @@ export function OutdatedSoftwareHub({
       return;
     }
 
-    setIsLoading(true);
+    if (!silent) setIsLoading(true);
     try {
       const updatesUrl =
         selectedDeviceId && selectedDeviceId !== 'ALL'
@@ -141,7 +141,7 @@ export function OutdatedSoftwareHub({
     } catch (err) {
       console.error('Failed to load outdated software:', err);
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   }, [selectedDeviceId, totalApplications, supportsLocalWinGet, isDeviceLoading, needsThisComputerPairing]);
 
@@ -150,8 +150,19 @@ export function OutdatedSoftwareHub({
   const effectiveStorageMode = storageMode ?? fetchedStorageMode;
 
   useEffect(() => {
-    fetchUpdates();
+    fetchUpdates(false);
   }, [fetchUpdates]);
+
+  // Real-time background updates sync every 15s while tab is visible
+  useEffect(() => {
+    if (isDeviceLoading || needsThisComputerPairing || batchModalApps) return;
+    const timer = window.setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        fetchUpdates(true);
+      }
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [fetchUpdates, isDeviceLoading, needsThisComputerPairing, batchModalApps]);
 
   // Poller for any active background jobs to update status and percentage
   useEffect(() => {
@@ -186,7 +197,7 @@ export function OutdatedSoftwareHub({
                 text: `${jobInfo.appName} was successfully updated to v${jobInfo.targetVersion}! (100% Verified)`,
                 type: 'success',
               });
-              fetchUpdates();
+              fetchUpdates(true);
               if (onUpdated) onUpdated();
             } else if (currentStatus === 'FAILED') {
               setActionMessage({
@@ -309,7 +320,7 @@ export function OutdatedSoftwareHub({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={fetchUpdates}
+                onClick={() => fetchUpdates(false)}
                 disabled={isLoading}
                 className="h-8 px-3 text-xs gap-1.5 rounded-full"
                 title="Refresh updates list"

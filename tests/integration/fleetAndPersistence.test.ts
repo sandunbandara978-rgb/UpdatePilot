@@ -138,4 +138,24 @@ describe('Fleet Multi-Computer & Persistence Integrity', () => {
     expect(steamApp?.status).toBe('UNSUPPORTED');
     expect(steamApp?.packageId ?? null).toBeNull();
   });
+
+  it('marks remote agents OFFLINE when heartbeat is stale (>90s) and keeps live agents ONLINE', async () => {
+    const uid = `usr_realtime_status_${Date.now()}`;
+    const { pairingCode } = await deviceService.generatePairingCode(uid);
+    const { deviceId } = await deviceService.pairDevice({
+      pairingCode,
+      deviceName: 'SECOND-PC',
+      osVersion: 'Windows 11',
+      agentVersion: '1.0.0-pwsh',
+    });
+
+    const freshList = await deviceService.listDevices(uid);
+    expect(freshList.find((d) => d.id === deviceId)?.status).toBe('ONLINE');
+
+    await deviceRepo.update(deviceId, {
+      lastSeenAt: new Date(Date.now() - 120 * 1000).toISOString(),
+    });
+    const staleList = await deviceService.listDevices(uid);
+    expect(staleList.find((d) => d.id === deviceId)?.status).toBe('OFFLINE');
+  });
 });

@@ -6,17 +6,35 @@ import { isSupabaseConfigured } from '@/lib/supabase/admin';
 export class DeviceService {
   async listDevices(userId: string): Promise<DeviceEntity[]> {
     const all = await deviceRepo.listByUserId(userId);
-    // Filter out expired/unclaimed placeholder rows created when opening pairing modal without completing pairing
     const now = Date.now();
-    return all.filter((d) => {
-      if (d.deviceName === 'Pending Pairing...' && d.status === 'OFFLINE') {
-        const exp = (d as unknown as { pairingCodeExpiresAt?: string }).pairingCodeExpiresAt;
-        if (exp && new Date(exp).getTime() <= now) {
-          return false;
+    const offlineThresholdMs = 90 * 1000;
+
+    return all
+      // Filter out expired/unclaimed placeholder rows created when opening pairing modal without completing pairing
+      .filter((d) => {
+        if (d.deviceName === 'Pending Pairing...' && d.status === 'OFFLINE') {
+          const exp = (d as unknown as { pairingCodeExpiresAt?: string }).pairingCodeExpiresAt;
+          if (exp && new Date(exp).getTime() <= now) {
+            return false;
+          }
         }
-      }
-      return true;
-    });
+        return true;
+      })
+      // Reflect accurate real-time OFFLINE state when a remote agent stops sending heartbeats
+      .map((d) => {
+        if (
+          d.status === 'ONLINE' &&
+          !d.agentVersion?.includes('Local Engine') &&
+          !d.id.startsWith('dev_local_') &&
+          d.lastSeenAt
+        ) {
+          const ageMs = now - new Date(d.lastSeenAt).getTime();
+          if (Number.isFinite(ageMs) && ageMs > offlineThresholdMs) {
+            return { ...d, status: 'OFFLINE' as const };
+          }
+        }
+        return d;
+      });
   }
 
   async assertDeviceOwnership(deviceId: string, userId: string): Promise<DeviceEntity> {

@@ -9,9 +9,9 @@
   ],
   "scripts": {
     "postinstall": "prisma generate && npm --workspace=packages/shared run build",
-    "dev": "npm --workspace=apps/web run dev",
-    "build": "prisma generate && npm --workspace=packages/shared run build && cross-env NODE_OPTIONS=--max-old-space-size=4096 npm --workspace=apps/web run build",
-    "start": "npm --workspace=apps/web run start",
+    "dev": "node init && npm --workspace=apps/web run dev",
+    "build": "node init && prisma generate && npm --workspace=packages/shared run build && cross-env NODE_OPTIONS=--max-old-space-size=4096 npm --workspace=apps/web run build",
+    "start": "node init && npm --workspace=apps/web run start",
     "lint": "npm --workspace=apps/web run lint",
     "typecheck": "npm --workspace=apps/web run typecheck && npm --workspace=agent run typecheck",
     "test": "vitest run",
